@@ -1,0 +1,89 @@
+AWSTemplateFormatVersion: '2010-09-09'
+Transform: AWS::Serverless-2016-10-31
+Description: Serverless task management REST API using Python, Lambda, API Gateway, and DynamoDB.
+
+Globals:
+  Function:
+    Runtime: python3.12
+    Timeout: 10
+    MemorySize: 128
+    Architectures:
+      - arm64
+
+Resources:
+  TasksTable:
+    Type: AWS::DynamoDB::Table
+    Properties:
+      TableName: !Sub '${AWS::StackName}-tasks'
+      BillingMode: PAY_PER_REQUEST
+      AttributeDefinitions:
+        - AttributeName: taskId
+          AttributeType: S
+      KeySchema:
+        - AttributeName: taskId
+          KeyType: HASH
+      SSESpecification:
+        SSEEnabled: true
+      PointInTimeRecoverySpecification:
+        PointInTimeRecoveryEnabled: false
+
+  TasksApi:
+    Type: AWS::Serverless::HttpApi
+    Properties:
+      StageName: '$default'
+      CorsConfiguration:
+        AllowOrigins:
+          - '*'
+        AllowHeaders:
+          - Content-Type
+        AllowMethods:
+          - GET
+          - POST
+          - PUT
+          - DELETE
+          - OPTIONS
+
+  TasksFunction:
+    Type: AWS::Serverless::Function
+    Properties:
+      CodeUri: src/
+      Handler: app.lambda_handler
+      Environment:
+        Variables:
+          TASKS_TABLE: !Ref TasksTable
+      Policies:
+        - DynamoDBCrudPolicy:
+            TableName: !Ref TasksTable
+      Events:
+        ListTasks:
+          Type: HttpApi
+          Properties:
+            ApiId: !Ref TasksApi
+            Path: /tasks
+            Method: GET
+        CreateTask:
+          Type: HttpApi
+          Properties:
+            ApiId: !Ref TasksApi
+            Path: /tasks
+            Method: POST
+        UpdateTask:
+          Type: HttpApi
+          Properties:
+            ApiId: !Ref TasksApi
+            Path: /tasks/{taskId}
+            Method: PUT
+        DeleteTask:
+          Type: HttpApi
+          Properties:
+            ApiId: !Ref TasksApi
+            Path: /tasks/{taskId}
+            Method: DELETE
+
+Outputs:
+  TasksApiUrl:
+    Description: HTTPS endpoint for the task management API
+    Value: !Sub 'https://${TasksApi}.execute-api.${AWS::Region}.${AWS::URLSuffix}'
+  TasksTableName:
+    Description: DynamoDB table name
+    Value: !Ref TasksTable
